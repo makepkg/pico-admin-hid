@@ -14,6 +14,7 @@ code.py — главный файл, склейка всех модулей.
 import time
 import config
 import trigger_bus
+import inputs_manager
 from encoder import (
     EncoderHandler,
     EV_ROTATE_LEFT,
@@ -118,6 +119,7 @@ def get_current_action():
 def refresh_menu():
     """Перерисовать меню без анимации."""
     if display and current_menu_list:
+        display.set_menu_items(current_menu_list)
         display.set_menu_state(menu_cursor, len(current_menu_list), len(menu_stack))
         display.draw_menu(get_current_label(), get_current_action())
 
@@ -184,7 +186,15 @@ def _handle_encoder_control_event(event):
         return
 
     if event == EV_LONG_PRESS:
+        exited = item
         encoder_control_item = None
+        if exited.get("exit_pipeline"):
+            if display:
+                display.show_executing(
+                    exited.get("label", "?"),
+                    trigger_bus.get_exit_action_name(exited["id"])
+                )
+            trigger_bus.fire_exit(exited["id"])
         refresh_menu()
         return
 
@@ -247,8 +257,12 @@ def on_encoder_event(event):
 
     # Если экран погас или активна заставка — пробуждаем его первым действием (игнорируя клик/поворот)
     if screen_sleeping or screensaver_active:
+        was_control = encoder_control_item is not None
         wake_up_display()
-        return
+        # В Direct Control все события проходят сразу (включая выход вслепую);
+        # в обычном меню первое событие только будит экран.
+        if not was_control:
+            return
 
     # Сбрасываем таймер активности
     last_interaction_time = time.monotonic()
@@ -273,6 +287,7 @@ def on_encoder_event(event):
         menu_cursor = (menu_cursor + 1) % len(current_menu_list)
         new_label   = get_current_label()
         if display:
+            display.set_menu_items(current_menu_list)
             display.set_menu_state(menu_cursor, len(current_menu_list), len(menu_stack))
             display.animate_swipe(old_label, new_label, direction="right")
             display.draw_menu(new_label, get_current_action())
@@ -291,6 +306,7 @@ def on_encoder_event(event):
         menu_cursor = (menu_cursor - 1) % len(current_menu_list)
         new_label   = get_current_label()
         if display:
+            display.set_menu_items(current_menu_list)
             display.set_menu_state(menu_cursor, len(current_menu_list), len(menu_stack))
             display.animate_swipe(old_label, new_label, direction="left")
             display.draw_menu(new_label, get_current_action())
@@ -308,7 +324,11 @@ def on_encoder_event(event):
             action = get_current_action()
             if display:
                 display.show_executing(lbl, action)
-            trigger_bus.fire_active(item_id)
+            trigger_bus.fire_active(
+                item_id,
+                trigger_bus.PRIORITY_HIGH if item.get("type") == "encoder_control"
+                else trigger_bus.PRIORITY_NORMAL
+            )
 
         # 2. Если есть submenu — проваливаемся внутрь
         if "submenu" in item:
@@ -330,6 +350,17 @@ def on_encoder_event(event):
         # Возврат на уровень вверх
         if menu_stack:
             current_menu_list, menu_cursor = menu_stack.pop()
+            # После pop() current_menu_list[menu_cursor] — сама папка, из которой вышли
+            if current_menu_list:
+                exited = current_menu_list[menu_cursor]
+                if exited.get("exit_pipeline"):
+                    if display:
+                        display.show_executing(
+                            exited.get("label", "?"),
+                            trigger_bus.get_exit_action_name(exited["id"])
+                        )
+                    # Навигация не зависит от результата (busy/cooldown не мешают выйти)
+                    trigger_bus.fire_exit(exited["id"])
             refresh_menu()
         else:
             # Уже в корне — показываем статус
@@ -416,6 +447,13 @@ while True:
     # Активная система: энкодер — события идут через on_encoder_event()
     if encoder:
         encoder.update()
+
+    # Trackball activity check
+    _act = inputs_manager.get_last_activity()
+    if _act > last_interaction_time:
+        if screen_sleeping or screensaver_active:
+            wake_up_display()
+        last_interaction_time = _act
 
     # Таймер автовыключения / заставки экрана
     now = time.monotonic()

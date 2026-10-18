@@ -1089,6 +1089,43 @@
                     <input type="text" id="inspect-label" onblur="updateInspectedItem('label', this.value)" onkeydown="if(event.key==='Enter') { updateInspectedItem('label', this.value); this.blur(); }">
                 </div>
 
+                <div class="form-group" id="icon-editor-block">
+                    <label style="display: flex; align-items: center; margin-bottom: 4px;">
+                        <span>Icon (geometric mode)</span>
+                        <span class="tooltip-icon tooltip-icon--left" data-tip="28×28 pixel icon for geometric menu render mode">?</span>
+                    </label>
+                    <p id="icon-editor-hint" style="font-size: 0.78rem; color: var(--text-muted); margin: 0 0 8px 0;">Shown only in the root menu in Geometric render mode.</p>
+                    <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                        <div style="flex: 0 0 auto;">
+                            <canvas id="icon-canvas" width="224" height="224" style="border: 1px solid var(--border); cursor: crosshair; background: #000;"></canvas>
+                            <div style="display: flex; gap: 8px; margin-top: 8px;">
+                                <button class="btn btn-sm" onclick="clearIcon()">Clear</button>
+                                <button class="btn btn-sm" onclick="invertIcon()">Invert</button>
+                                <button class="btn btn-sm" onclick="removeIcon()">Remove Icon</button>
+                            </div>
+                        </div>
+                        <div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 8px;">
+                            <div>
+                                <label style="font-size: 0.85rem; margin-bottom: 4px; display: block;">Preview</label>
+                                <div style="display: flex; gap: 12px; align-items: center; padding: 8px; background: #000; border-radius: 4px;">
+                                    <div style="text-align: center;">
+                                        <canvas id="icon-preview-28" width="28" height="28" style="border: 1px solid var(--border-muted); image-rendering: pixelated;"></canvas>
+                                        <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">28×28</div>
+                                    </div>
+                                    <div style="text-align: center;">
+                                        <canvas id="icon-preview-16" width="16" height="16" style="border: 1px solid var(--border-muted); image-rendering: pixelated;"></canvas>
+                                        <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">16×16</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div>
+                                <label style="font-size: 0.85rem; margin-bottom: 4px; display: block;">Bitmap (28 rows × 28 cols)</label>
+                                <textarea id="icon-bitmap" rows="8" style="font-family: var(--font-mono); font-size: 0.7rem; width: 100%; resize: vertical;" placeholder="Paste 28 lines of 28 bits (0/1)"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="form-group">
                     <label>Item Type</label>
                     <div style="display:flex; gap:10px;">
@@ -1149,10 +1186,10 @@
                             Pipeline (optional)
                             <span class="tooltip-icon tooltip-icon--left" id="inspect-pipeline-tooltip" data-tip="Scenarios that run when this action is triggered">?</span>
                         </span>
-                        <button class="btn" style="padding: 2px 8px; font-size: 0.8rem;" onclick="addPipelineEntry()">+ Add</button>
+                        <button class="btn" style="padding: 2px 8px; font-size: 0.8rem;" id="inspect-add-entry-btn" onclick="addPipelineEntry('entry')">+ Add</button>
                     </label>
                     <div class="checkbox-group" style="margin-top: 8px;">
-                        <input type="checkbox" id="inspect-loop-mode" onchange="updateInspectedItemLoop(this.checked)">
+                        <input type="checkbox" id="inspect-loop-mode" onchange="updateInspectedItemLoop(this.checked, 'entry')">
                         <label for="inspect-loop-mode" style="display: flex; align-items: center;">
                             Loop mode
                             <span class="tooltip-icon tooltip-icon--left" id="inspect-loop-tooltip" data-tip="ON: each press = next scenario in order. OFF: all scenarios fire at once">?</span>
@@ -1163,6 +1200,33 @@
                         💡 <b>Loop true:</b> each press → next scenario in cycle
                     </div>
                     <div id="inspect-sequence-list" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;"></div>
+                </div>
+                <div id="inspect-exit-panel" class="form-group invisible">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="inspect-exit-enable" onchange="toggleExitBlock(this.checked)">
+                        <label for="inspect-exit-enable">On exit (long press) — run pipeline</label>
+                    </div>
+                    <div id="inspect-exit-body" class="invisible">
+                        <label style="display:flex; justify-content:space-between; align-items: center;">
+                            <span style="display: flex; align-items: center;">
+                                Exit pipeline
+                                <span class="tooltip-icon tooltip-icon--left" id="inspect-exit-pipeline-tooltip" data-tip="Scenarios that run when exiting this folder or Direct Control">?</span>
+                            </span>
+                            <button class="btn" style="padding: 2px 8px; font-size: 0.8rem;" id="inspect-add-exit-btn" onclick="addPipelineEntry('exit')">+ Add</button>
+                        </label>
+                        <div class="checkbox-group" style="margin-top: 8px;">
+                            <input type="checkbox" id="inspect-exit-loop-mode" onchange="updateInspectedItemLoop(this.checked, 'exit')">
+                            <label for="inspect-exit-loop-mode" style="display: flex; align-items: center;">
+                                Loop mode
+                                <span class="tooltip-icon tooltip-icon--left" id="inspect-exit-loop-tooltip" data-tip="ON: each exit = next scenario in order. OFF: all scenarios fire at once">?</span>
+                            </label>
+                        </div>
+                        <div id="inspect-exit-hint" style="display:none; font-size:0.8rem; color:var(--text-muted); padding:8px; background:rgba(0,229,255,0.05); border-left:2px solid var(--accent-cyan); border-radius:4px; margin-top:8px;">
+                            💡 <b>Loop false:</b> all scenarios run sequentially<br>
+                            💡 <b>Loop true:</b> each exit → next scenario in cycle
+                        </div>
+                        <div id="inspect-exit-list" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;"></div>
+                    </div>
                 </div>
 
                 <div style="margin-top:15px; display:flex; gap:10px;">
@@ -1571,23 +1635,74 @@
             });
 
             // Check menu items for empty sequences and IDs
-            function checkMenuItems(items, path = 'Root') {
+            // Check menu items for empty sequences and IDs (depth=0 means root level)
+            function checkMenuItems(items, path = 'Root', depth = 0) {
                 items.forEach(item => {
                     if (!item.id || item.id.trim() === '') {
                         warnings.push(`• Menu item "${path}/${item.label || '(no label)'}": Missing ID`);
                     }
                     // Check both old sequence and new pipeline formats
-                    const hasEmptyPipeline = (item.pipeline && item.pipeline.length === 0) || 
+                    const hasEmptyPipeline = (item.pipeline && item.pipeline.length === 0) ||
                                             (item.sequence && item.sequence.length === 0);
                     if (hasEmptyPipeline && !item.submenu) {
                         warnings.push(`• Menu item "${path}/${item.label || item.id}": Has empty pipeline (no scenarios bound)`);
                     }
+                    // Validate icon if present
+                    if (item.icon) {
+                        const itemPath = `${path}/${item.label || item.id}`;
+                        if (depth > 0) {
+                            warnings.push(`• Menu item "${itemPath}": icon ignored (icons are shown only in the root menu)`);
+                        } else if (!Array.isArray(item.icon)) {
+                            warnings.push(`• Menu item "${itemPath}": icon invalid (not an array)`);
+                        } else if (item.icon.length !== 28) {
+                            warnings.push(`• Menu item "${itemPath}": icon invalid (height ${item.icon.length} != 28)`);
+                        } else {
+                            for (let rowIdx = 0; rowIdx < item.icon.length; rowIdx++) {
+                                const row = item.icon[rowIdx];
+                                if (!Array.isArray(row)) {
+                                    warnings.push(`• Menu item "${itemPath}": icon invalid (row ${rowIdx} not an array)`);
+                                    break;
+                                }
+                                if (row.length !== 28) {
+                                    warnings.push(`• Menu item "${itemPath}": icon invalid (row ${rowIdx} length ${row.length} != 28)`);
+                                    break;
+                                }
+                                for (let colIdx = 0; colIdx < row.length; colIdx++) {
+                                    const px = String(row[colIdx]);
+                                    if (px !== '0' && px !== '1') {
+                                        warnings.push(`• Menu item "${itemPath}": icon invalid (row ${rowIdx} col ${colIdx} not 0/1)`);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (item.submenu) {
-                        checkMenuItems(item.submenu, `${path}/${item.label || item.id}`);
+                        checkMenuItems(item.submenu, `${path}/${item.label || item.id}`, depth + 1);
                     }
                 });
             }
             checkMenuItems(configData.active_menu);
+
+            const knownScenarios = Object.keys(configData.scenarios || {});
+            const entryName = e => (typeof e === 'string' ? e : (e && e.scenario) || '');
+            function checkMenuScenarioRefs(items, path = 'Root') {
+                items.forEach(it => {
+                    const p = `${path}/${it.label || it.id}`;
+                    [['pipeline', 'Pipeline'], ['exit_pipeline', 'Exit pipeline'],
+                     ['on_rotate_right', 'On Rotate Right'], ['on_rotate_left', 'On Rotate Left'],
+                     ['on_click', 'On Click']].forEach(([field, title]) => {
+                        (it[field] || []).forEach(e => {
+                            const n = entryName(e);
+                            if (n && !knownScenarios.includes(n)) {
+                                warnings.push(`• Menu item "${p}": ${title} references missing scenario "${n}"`);
+                            }
+                        });
+                    });
+                    if (it.submenu) checkMenuScenarioRefs(it.submenu, p);
+                });
+            }
+            checkMenuScenarioRefs(configData.active_menu);
 
             // Check hall sensors for empty IDs
             if (configData.hardware.hall_sensors) {
@@ -3173,6 +3288,7 @@
                 handle: '.tree-item-title',
                 onEnd: function(evt) {
                     saveAndSyncMenu();
+                    updateIconBlockVisibility();
                 }
             });
         }
@@ -3391,6 +3507,13 @@
         }
 
         // Serializer to convert DOM state back to configData object
+        function copyExit(item, src) {
+            if (src && src.exit_pipeline && src.exit_pipeline.length) {
+                item.exit_pipeline = src.exit_pipeline;
+                if (src.exit_loop) item.exit_loop = true;
+            }
+        }
+
         function serializeMenuTree(listEl) {
             const list = [];
             const items = listEl.children;
@@ -3412,13 +3535,46 @@
                     label: label
                 };
 
+                // Сохранить icon если валидный массив 28×28 из "0"/"1" с хотя бы одной "1"
+                if (sourceItem && sourceItem.icon) {
+                    const icon = sourceItem.icon;
+                    if (Array.isArray(icon) && icon.length === 28) {
+                        let valid = true;
+                        let hasOne = false;
+                        for (let row of icon) {
+                            if (!Array.isArray(row) || row.length !== 28) {
+                                valid = false;
+                                break;
+                            }
+                            for (let px of row) {
+                                const pxStr = String(px);
+                                if (pxStr !== '0' && pxStr !== '1') {
+                                    valid = false;
+                                    break;
+                                }
+                                if (pxStr === '1') hasOne = true;
+                            }
+                            if (!valid) break;
+                        }
+                        if (valid && hasOne) {
+                            // Приводим к строкам "0"/"1"
+                            item.icon = icon.map(row => row.map(px => String(px)));
+                        }
+                    }
+                }
+
                 const sublistEl = el.querySelector('.tree-item-sublist');
                 const isEncoderSource = sourceItem && sourceItem.type === 'encoder_control';
                 if (isEncoderSource) {
                     // Encoder Control item - save type/output_mode/on_rotate_*/on_click,
-                    // never pipeline/loop/submenu
+                    // never submenu; pipeline/exit_* only if non-empty
                     item.type = 'encoder_control';
                     item.output_mode = sourceItem.output_mode || 'mouse';
+                    if (sourceItem.pipeline && sourceItem.pipeline.length) {
+                        item.pipeline = sourceItem.pipeline;
+                        item.loop = !!sourceItem.loop;
+                    }
+                    copyExit(item, sourceItem);
                     if (sourceItem.output_mode === 'scenario') {
                         item.on_rotate_right = sourceItem.on_rotate_right || [];
                         item.on_rotate_left = sourceItem.on_rotate_left || [];
@@ -3432,6 +3588,7 @@
                         if (sourceItem.loop !== undefined) item.loop = sourceItem.loop;
                         // Backward compatibility
                         if (sourceItem.sequence) item.sequence = sourceItem.sequence;
+                        copyExit(item, sourceItem);
                     }
                 } else {
                     // Action item - save pipeline and loop
@@ -3483,6 +3640,282 @@
         }
 
         // Inspecting and Editing items
+        // ══════════════════════════════════════════════════════════════════════
+        // Icon Editor
+        // ══════════════════════════════════════════════════════════════════════
+
+        let iconEditorState = {
+            canvas: null,
+            ctx: null,
+            preview28: null,
+            ctx28: null,
+            preview16: null,
+            ctx16: null,
+            bitmap: null,
+            data: null,  // 28×28 array of 0/1
+            isDrawing: false,
+            drawMode: 1  // 1 = paint, 0 = erase
+        };
+
+        function initIconEditor() {
+            iconEditorState.canvas = document.getElementById('icon-canvas');
+            iconEditorState.ctx = iconEditorState.canvas.getContext('2d');
+            iconEditorState.preview28 = document.getElementById('icon-preview-28');
+            iconEditorState.ctx28 = iconEditorState.preview28.getContext('2d');
+            iconEditorState.preview16 = document.getElementById('icon-preview-16');
+            iconEditorState.ctx16 = iconEditorState.preview16.getContext('2d');
+            iconEditorState.bitmap = document.getElementById('icon-bitmap');
+
+            // Pointer events
+            iconEditorState.canvas.addEventListener('pointerdown', onIconCanvasPointerDown);
+            iconEditorState.canvas.addEventListener('pointermove', onIconCanvasPointerMove);
+            iconEditorState.canvas.addEventListener('pointerup', onIconCanvasPointerUp);
+            iconEditorState.canvas.addEventListener('pointerleave', onIconCanvasPointerUp);
+
+            // Bitmap textarea sync
+            iconEditorState.bitmap.addEventListener('input', onIconBitmapInput);
+        }
+
+        function onIconCanvasPointerDown(e) {
+            const rect = iconEditorState.canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / 8);
+            const y = Math.floor((e.clientY - rect.top) / 8);
+            if (x < 0 || x >= 28 || y < 0 || y >= 28) return;
+
+            iconEditorState.isDrawing = true;
+            iconEditorState.drawMode = iconEditorState.data[y][x] === '0' ? 1 : 0;
+            setIconPixel(x, y, iconEditorState.drawMode);
+        }
+
+        function onIconCanvasPointerMove(e) {
+            if (!iconEditorState.isDrawing) return;
+            const rect = iconEditorState.canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / 8);
+            const y = Math.floor((e.clientY - rect.top) / 8);
+            if (x < 0 || x >= 28 || y < 0 || y >= 28) return;
+            setIconPixel(x, y, iconEditorState.drawMode);
+        }
+
+        function onIconCanvasPointerUp(e) {
+            iconEditorState.isDrawing = false;
+        }
+
+        function setIconPixel(x, y, value) {
+            iconEditorState.data[y][x] = value ? '1' : '0';
+            renderIconCanvas();
+            renderIconPreviews();
+            syncIconToTextarea();
+            if (isIconBlockVisible()) saveIconToItem();
+        }
+
+        function renderIconCanvas() {
+            const ctx = iconEditorState.ctx;
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, 224, 224);
+
+            // Draw pixels
+            for (let y = 0; y < 28; y++) {
+                for (let x = 0; x < 28; x++) {
+                    if (iconEditorState.data[y][x] === '1') {
+                        ctx.fillStyle = '#fff';
+                        ctx.fillRect(x * 8, y * 8, 8, 8);
+                    }
+                }
+            }
+
+            // Draw grid
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 1;
+            for (let i = 1; i < 28; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * 8, 0);
+                ctx.lineTo(i * 8, 224);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * 8);
+                ctx.lineTo(224, i * 8);
+                ctx.stroke();
+            }
+        }
+
+        function renderIconPreviews() {
+            // 28×28 preview
+            const ctx28 = iconEditorState.ctx28;
+            ctx28.fillStyle = '#000';
+            ctx28.fillRect(0, 0, 28, 28);
+            for (let y = 0; y < 28; y++) {
+                for (let x = 0; x < 28; x++) {
+                    if (iconEditorState.data[y][x] === '1') {
+                        ctx28.fillStyle = '#fff';
+                        ctx28.fillRect(x, y, 1, 1);
+                    }
+                }
+            }
+
+            // 16×16 preview (nearest-neighbor scaling)
+            const ctx16 = iconEditorState.ctx16;
+            ctx16.fillStyle = '#000';
+            ctx16.fillRect(0, 0, 16, 16);
+            for (let y = 0; y < 16; y++) {
+                const srcY = Math.floor((y * 28) / 16);
+                for (let x = 0; x < 16; x++) {
+                    const srcX = Math.floor((x * 28) / 16);
+                    if (iconEditorState.data[srcY][srcX] === '1') {
+                        ctx16.fillStyle = '#fff';
+                        ctx16.fillRect(x, y, 1, 1);
+                    }
+                }
+            }
+        }
+
+        function syncIconToTextarea() {
+            iconEditorState.bitmap.value = iconEditorState.data.map(row => row.join('')).join('\n');
+            iconEditorState.bitmap.style.background = '';
+        }
+
+        function onIconBitmapInput() {
+            const text = iconEditorState.bitmap.value;
+            const lines = text.split('\n');
+
+            if (lines.length !== 28) {
+                iconEditorState.bitmap.style.background = '#ff000020';
+                return;
+            }
+
+            const newData = [];
+            for (let line of lines) {
+                if (line.length !== 28) {
+                    iconEditorState.bitmap.style.background = '#ff000020';
+                    return;
+                }
+                const row = [];
+                for (let ch of line) {
+                    if (ch !== '0' && ch !== '1') {
+                        iconEditorState.bitmap.style.background = '#ff000020';
+                        return;
+                    }
+                    row.push(ch);
+                }
+                newData.push(row);
+            }
+
+            // Valid data
+            iconEditorState.bitmap.style.background = '';
+            iconEditorState.data = newData;
+            renderIconCanvas();
+            renderIconPreviews();
+            saveIconToItem();
+        }
+
+        // Returns true if the currently inspected item is at root level (direct child of active_menu)
+        function isItemAtRoot() {
+            if (!selectedItemRef || !selectedItemRef.node) return false;
+            // DOM-based check: root items are direct children of #menu-tree
+            const menuTree = document.getElementById('menu-tree');
+            if (!menuTree) return false;
+            return selectedItemRef.node.parentNode === menuTree;
+        }
+
+        // Returns true if the icon editor block is currently visible
+        function isIconBlockVisible() {
+            const block = document.getElementById('icon-editor-block');
+            return block && block.style.display !== 'none';
+        }
+
+        // Update icon block visibility based on whether the item is at root level
+        function updateIconBlockVisibility() {
+            const block = document.getElementById('icon-editor-block');
+            const hint = document.getElementById('icon-editor-hint');
+            if (!block) return;
+
+            const atRoot = isItemAtRoot();
+            block.style.display = atRoot ? '' : 'none';
+
+            if (atRoot && hint) {
+                const displayMode = configData && configData.device && configData.device.display_mode;
+                if (displayMode !== 'geometric') {
+                    hint.textContent = 'Display Render Mode is Text — icons are not shown until Geometric is selected.';
+                } else {
+                    hint.textContent = 'Shown only in the root menu in Geometric render mode.';
+                }
+            }
+
+            // Load icon data only when block is visible
+            if (atRoot) {
+                loadIconFromItem();
+            }
+        }
+
+        function loadIconFromItem() {
+            if (!selectedItemRef || !selectedItemRef.item) {
+                iconEditorState.data = Array(28).fill(0).map(() => Array(28).fill('0'));
+            } else {
+                const icon = selectedItemRef.item.icon;
+                if (icon && Array.isArray(icon) && icon.length === 28) {
+                    iconEditorState.data = icon.map(row => 
+                        Array.isArray(row) && row.length === 28 ? row.map(px => String(px)) : Array(28).fill('0')
+                    );
+                } else {
+                    iconEditorState.data = Array(28).fill(0).map(() => Array(28).fill('0'));
+                }
+            }
+            renderIconCanvas();
+            renderIconPreviews();
+            syncIconToTextarea();
+        }
+
+        function saveIconToItem() {
+            if (!selectedItemRef || !selectedItemRef.item) return;
+            if (!isIconBlockVisible()) return; // Don't save when block is hidden
+
+            // Check if all zeros
+            let hasOne = false;
+            for (let row of iconEditorState.data) {
+                if (row.includes('1')) {
+                    hasOne = true;
+                    break;
+                }
+            }
+
+            if (hasOne) {
+                selectedItemRef.item.icon = iconEditorState.data.map(row => [...row]);
+            } else {
+                delete selectedItemRef.item.icon;
+            }
+
+            saveAndSyncMenu();
+        }
+
+        function clearIcon() {
+            iconEditorState.data = Array(28).fill(0).map(() => Array(28).fill('0'));
+            renderIconCanvas();
+            renderIconPreviews();
+            syncIconToTextarea();
+            if (isIconBlockVisible()) saveIconToItem();
+        }
+
+        function invertIcon() {
+            iconEditorState.data = iconEditorState.data.map(row => 
+                row.map(px => px === '0' ? '1' : '0')
+            );
+            renderIconCanvas();
+            renderIconPreviews();
+            syncIconToTextarea();
+            if (isIconBlockVisible()) saveIconToItem();
+        }
+
+        function removeIcon() {
+            if (!selectedItemRef || !selectedItemRef.item) return;
+            delete selectedItemRef.item.icon;
+            iconEditorState.data = Array(28).fill(0).map(() => Array(28).fill('0'));
+            renderIconCanvas();
+            renderIconPreviews();
+            syncIconToTextarea();
+            saveAndSyncMenu();
+        }
+
+        // ══════════════════════════════════════════════════════════════════════
+
         function inspectMenuItem(item, domNode) {
             // Always prefer DOM dataset.id as source of truth (it's updated when ID changes)
             // Fall back to item.id only if dataset.id is not available
@@ -3556,13 +3989,11 @@
 
             const sequencePanel = document.getElementById('inspect-sequence-panel');
             const encoderPanel = document.getElementById('inspect-encoder-panel');
-            if (isEncoder) {
-                if (sequencePanel) sequencePanel.classList.add('invisible');
-                if (encoderPanel) encoderPanel.classList.remove('invisible');
-            } else {
-                if (sequencePanel) sequencePanel.classList.remove('invisible');
-                if (encoderPanel) encoderPanel.classList.add('invisible');
-            }
+            // Входной pipeline теперь есть у всех типов, включая Direct Control
+            if (sequencePanel) sequencePanel.classList.remove('invisible');
+            if (encoderPanel) encoderPanel.classList.toggle('invisible', !isEncoder);
+            const exitPanel = document.getElementById('inspect-exit-panel');
+            if (exitPanel) exitPanel.classList.toggle('invisible', !(isFolder || isEncoder));
 
             // Show hint - check both pipeline and sequence (backward compatibility)
             const sequenceHint = document.getElementById('inspect-sequence-hint');
@@ -3586,12 +4017,22 @@
                         scenarioFields.classList.add('invisible');
                     }
                 }
-            } else {
-                renderInspectorSequence();
+            }
+            renderInspectorSequence('entry');
+            if (isFolder || isEncoder) {
+                const hasExit = !!(currentItem.exit_pipeline && currentItem.exit_pipeline.length);
+                const en = document.getElementById('inspect-exit-enable');
+                const body = document.getElementById('inspect-exit-body');
+                if (en) en.checked = hasExit;
+                if (body) body.classList.toggle('invisible', !hasExit);
+                renderInspectorSequence('exit');
             }
 
             // Log for debugging
             console.log(`Inspecting: ID="${currentItem.id}", Label="${currentItem.label || '(empty)'}"`);
+
+            // Update icon block visibility (also calls loadIconFromItem if visible)
+            updateIconBlockVisibility();
         }
 
         function updateInspectedItem(field, val) {
@@ -3875,8 +4316,6 @@
                     }
                     delete item.submenu;
                 }
-                if ('pipeline' in item) delete item.pipeline;
-                if ('loop' in item) delete item.loop;
                 if ('sequence' in item) delete item.sequence;
                 item.type = 'encoder_control';
                 if (!item.output_mode) item.output_mode = 'mouse';
@@ -3909,6 +4348,8 @@
                     }
                     delete item.submenu;
                 }
+                delete item.exit_pipeline;
+                delete item.exit_loop;
                 sublistNode.classList.add('invisible');
                 folderActionsPanel.classList.add('invisible');
                 titleBadge.className = 'item-badge badge-action';
@@ -3939,163 +4380,160 @@
         }
 
         // Edit sequence of action / folder
-        function renderInspectorSequence() {
-            const list = document.getElementById('inspect-sequence-list');
+        const PIPE_SLOTS = {
+            entry: { list: 'pipeline', loop: 'loop', listId: 'inspect-sequence-list',
+                     loopId: 'inspect-loop-mode', hintId: 'inspect-sequence-hint', addId: 'inspect-add-entry-btn' },
+            exit:  { list: 'exit_pipeline', loop: 'exit_loop', listId: 'inspect-exit-list',
+                     loopId: 'inspect-exit-loop-mode', hintId: 'inspect-exit-hint', addId: 'inspect-add-exit-btn' }
+        };
+
+        function renderInspectorSequence(slot = 'entry') {
+            const s = PIPE_SLOTS[slot];
+            const list = document.getElementById(s.listId);
             if (!list) return;
             if (!configData || !selectedItemRef) return;
-            
             list.innerHTML = '';
-
             const item = selectedItemRef.item;
-            
-            // Convert old sequence to new pipeline format
-            if (item.sequence && !item.pipeline) {
-                item.pipeline = item.sequence.map(entry => {
-                    if (typeof entry === 'string') return entry;
-                    return entry.scenario || '';
-                }).filter(s => s !== '');
-                item.loop = true; // sequence was always cyclic
-                delete item.sequence;
-            }
-            
-            // Ensure pipeline exists
-            if (!item.pipeline) {
-                item.pipeline = [];
-            }
-            if (item.loop === undefined) {
-                item.loop = false;
-            }
-            
-            // Update loop checkbox
-            const loopCheckbox = document.getElementById('inspect-loop-mode');
-            if (loopCheckbox) {
-                loopCheckbox.checked = item.loop;
-            }
 
-            // Update "Add scenario" button state based on loop and pipeline length
-            const addButton = document.querySelector('#inspector-edit-panel button[onclick="addPipelineEntry()"]');
+            if (slot === 'entry') {
+                // Конвертация легаси sequence -> pipeline (как раньше)
+                if (item.sequence && !item.pipeline) {
+                    item.pipeline = item.sequence.map(e => typeof e === 'string' ? e : (e.scenario || '')).filter(x => x !== '');
+                    item.loop = true;
+                    delete item.sequence;
+                }
+                if (!item.pipeline) item.pipeline = [];
+                if (item.loop === undefined) item.loop = false;
+            }
+            const arr = item[s.list] || [];
+            const loopOn = !!item[s.loop];
+
+            const loopCheckbox = document.getElementById(s.loopId);
+            if (loopCheckbox) loopCheckbox.checked = loopOn;
+
+            const addButton = document.getElementById(s.addId);
             if (addButton) {
-                // Loop mode allows at most 2 scenarios (binary toggle, e.g. Start/Stop)
-                const shouldDisable = item.loop && item.pipeline.length >= 2;
+                const shouldDisable = loopOn && arr.length >= 2;
                 addButton.disabled = shouldDisable;
                 addButton.style.opacity = shouldDisable ? '0.5' : '1';
                 addButton.style.cursor = shouldDisable ? 'not-allowed' : 'pointer';
                 addButton.title = shouldDisable ? 'Loop mode allows at most 2 scenarios (e.g. Start/Stop toggle)' : '';
             }
 
-            // Update hint visibility
-            const sequenceHint = document.getElementById('inspect-sequence-hint');
-            if (item.pipeline.length > 0) {
-                sequenceHint.style.display = 'block';
-            } else {
-                sequenceHint.style.display = 'none';
-            }
+            const hint = document.getElementById(s.hintId);
+            if (hint) hint.style.display = arr.length > 0 ? 'block' : 'none';
 
-            if (item.pipeline.length === 0) {
+            if (arr.length === 0) {
                 list.innerHTML = `<div style="color:var(--text-muted); font-size:0.85rem; text-align:center; padding:10px; border:1px dashed var(--border); border-radius:6px;">No scenarios in pipeline</div>`;
                 return;
             }
 
-            item.pipeline.forEach((entry, idx) => {
-                // Backward compatibility: support both string and object format
+            arr.forEach((entry, idx) => {
                 const scenarioName = typeof entry === 'string' ? entry : entry.scenario;
                 const label = typeof entry === 'object' ? (entry.label || '') : '';
-                
                 const div = document.createElement('div');
+                div.dataset.idx = idx;
                 div.style.display = 'grid';
                 div.style.gridTemplateColumns = '1fr 1fr auto';
                 div.style.gap = '8px';
                 div.style.alignItems = 'center';
                 div.innerHTML = `
-                    <select onchange="updatePipelineEntry(${idx}, 'scenario', this.value)" onkeydown="if(event.key==='Enter') this.blur();">
+                    <select onchange="updatePipelineEntry(${idx}, 'scenario', this.value, '${slot}')" onkeydown="if(event.key==='Enter') this.blur();">
                         ${getScenariosOptions(scenarioName)}
                     </select>
                     <input type="text" placeholder="Label..." value="${escapeHtml(label)}" 
-                           onblur="updatePipelineEntry(${idx}, 'label', this.value)"
-                           onkeydown="if(event.key==='Enter') { updatePipelineEntry(${idx}, 'label', this.value); this.blur(); }"
+                           onblur="updatePipelineEntry(${idx}, 'label', this.value, '${slot}')"
+                           onkeydown="if(event.key==='Enter') { updatePipelineEntry(${idx}, 'label', this.value, '${slot}'); this.blur(); }"
                            style="font-size: 0.85rem;">
-                    <button class="step-delete-btn" onclick="deletePipelineEntry(${idx})">&times;</button>
+                    <button class="step-delete-btn" onclick="deletePipelineEntry(${idx}, '${slot}')">&times;</button>
                 `;
                 list.appendChild(div);
             });
-            
-            // Make sortable
+
             new Sortable(list, {
                 animation: 150,
-                onEnd: function() {
-                    savePipelineOrder(list);
-                }
+                onEnd: function() { savePipelineOrder(list, slot); }
             });
         }
 
-        function addPipelineEntry() {
+        function addPipelineEntry(slot = 'entry') {
             if (!selectedItemRef) return;
+            const s = PIPE_SLOTS[slot];
             const item = selectedItemRef.item;
-
             const firstScenario = Object.keys(configData.scenarios)[0] || "scenario_test_nested";
-            if (!configData.scenarios[firstScenario]) {
-                configData.scenarios[firstScenario] = [];
-            }
-
-            if (!item.pipeline) item.pipeline = [];
-            item.pipeline.push({ scenario: firstScenario, label: '' });
-            renderInspectorSequence();
+            if (!configData.scenarios[firstScenario]) configData.scenarios[firstScenario] = [];
+            if (!item[s.list]) item[s.list] = [];
+            item[s.list].push({ scenario: firstScenario, label: '' });
+            renderInspectorSequence(slot);
             saveAndSyncMenu();
             renderPassiveTriggers();
         }
 
-        function updatePipelineEntry(idx, field, value) {
+        function updatePipelineEntry(idx, field, value, slot = 'entry') {
             if (!selectedItemRef) return;
-            const item = selectedItemRef.item.pipeline[idx];
-            
-            // Convert to object format if still string
-            if (typeof item === 'string') {
-                selectedItemRef.item.pipeline[idx] = { scenario: item, label: '' };
-            }
-            
-            // Update field
-            if (field === 'scenario') {
-                selectedItemRef.item.pipeline[idx].scenario = value;
-            } else if (field === 'label') {
-                selectedItemRef.item.pipeline[idx].label = value;
-            }
-            
+            const arr = selectedItemRef.item[PIPE_SLOTS[slot].list];
+            if (!arr || !arr[idx]) return;
+            if (typeof arr[idx] === 'string') arr[idx] = { scenario: arr[idx], label: '' };
+            if (field === 'scenario') arr[idx].scenario = value;
+            else if (field === 'label') arr[idx].label = value;
             saveAndSyncMenu();
         }
 
-        function deletePipelineEntry(idx) {
+        function deletePipelineEntry(idx, slot = 'entry') {
             if (!selectedItemRef) return;
-            selectedItemRef.item.pipeline.splice(idx, 1);
-            renderInspectorSequence();
+            const arr = selectedItemRef.item[PIPE_SLOTS[slot].list];
+            if (!arr) return;
+            arr.splice(idx, 1);
+            renderInspectorSequence(slot);
             saveAndSyncMenu();
         }
         
-        function updateInspectedItemLoop(loopValue) {
+        function updateInspectedItemLoop(loopValue, slot = 'entry') {
             if (!selectedItemRef) return;
-
+            const s = PIPE_SLOTS[slot];
             const item = selectedItemRef.item;
-
-            if (loopValue && item.pipeline.length > 2) {
+            const arr = item[s.list] || [];
+            if (loopValue && arr.length > 2) {
                 alert('❌ Cannot turn Loop ON while more than 2 scenarios are in the pipeline.\n\nLoop mode cycles between exactly 2 scenarios (e.g. Start/Stop). Delete extra scenarios first (leave at most 2), then turn Loop on.');
-                const checkbox = document.getElementById('inspect-loop-mode');
-                if (checkbox) checkbox.checked = false;
+                const cb = document.getElementById(s.loopId);
+                if (cb) cb.checked = false;
                 return;
             }
-
-            item.loop = loopValue;
-            renderInspectorSequence(); // refresh hint
+            item[s.loop] = loopValue;
+            renderInspectorSequence(slot);
             saveAndSyncMenu();
         }
-        
-        function savePipelineOrder(container) {
+
+        function toggleExitBlock(checked) {
             if (!selectedItemRef) return;
-            const items = Array.from(container.children);
-            const newOrder = items.map(item => {
-                const select = item.querySelector('select');
-                return select ? select.value : '';
-            }).filter(v => v !== '');
-            
-            selectedItemRef.item.pipeline = newOrder;
+            const item = selectedItemRef.item;
+            const body = document.getElementById('inspect-exit-body');
+            if (!checked) {
+                if (item.exit_pipeline && item.exit_pipeline.length &&
+                    !confirm('Remove the exit pipeline? Its scenarios will be unbound from this item.')) {
+                    document.getElementById('inspect-exit-enable').checked = true;
+                    return;
+                }
+                delete item.exit_pipeline;
+                delete item.exit_loop;
+                if (body) body.classList.add('invisible');
+                saveAndSyncMenu();
+            } else {
+                if (body) body.classList.remove('invisible');
+            }
+            renderInspectorSequence('exit');
+        }
+        
+        function savePipelineOrder(container, slot = 'entry') {
+            if (!selectedItemRef) return;
+            const s = PIPE_SLOTS[slot];
+            const item = selectedItemRef.item;
+            const old = item[s.list] || [];
+            const order = Array.from(container.children)
+                .map(el => parseInt(el.dataset.idx, 10))
+                .filter(i => !isNaN(i) && old[i] !== undefined);
+            item[s.list] = order.map(i => old[i]);
+            renderInspectorSequence(slot);
             saveAndSyncMenu();
         }
         
@@ -5409,6 +5847,7 @@ function cycleZoom() {
 document.addEventListener('DOMContentLoaded', function() {
     document.body.style.zoom = 1;
     document.getElementById('zoom-btn').textContent = '0';
+    initIconEditor();
 });
 </script>
 

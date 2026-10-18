@@ -226,7 +226,7 @@ def fire_scenario(scenario_name, priority=PRIORITY_NORMAL):
     return True
 
 
-def fire_active(item_id):
+def fire_active(item_id, priority=PRIORITY_NORMAL):
     """Активный триггер (меню) с поддержкой нового формата pipeline."""
     conf = cfg.get_config()
     menu = conf.get("active_menu", [])
@@ -238,7 +238,7 @@ def fire_active(item_id):
 
     # Новый формат: {"pipeline": [...], "loop": true}
     if "pipeline" in item:
-        return execute_pipeline(item, f"active_{item_id}", PRIORITY_NORMAL)
+        return execute_pipeline(item, f"active_{item_id}", priority)
     
     # Обратная совместимость: старый формат "sequence"
     sequence = item.get("sequence", [])
@@ -253,7 +253,43 @@ def fire_active(item_id):
         "loop": True  # sequence всегда был циклическим
     }
     
-    return execute_pipeline(pipeline_config, f"active_{item_id}", PRIORITY_NORMAL)
+    return execute_pipeline(pipeline_config, f"active_{item_id}", priority)
+
+
+def fire_exit(item_id, priority=PRIORITY_HIGH):
+    """Пайплайн выхода (exit_pipeline/exit_loop) для folder и encoder_control."""
+    conf = cfg.get_config()
+    item = _find_item(conf.get("active_menu", []), item_id)
+    if not item:
+        print("[bus] exit item не найден:", item_id)
+        return False
+    pipeline = item.get("exit_pipeline", [])
+    if not pipeline:
+        return False
+    pipeline_config = {
+        "pipeline": pipeline,
+        "loop": item.get("exit_loop", False),
+    }
+    return execute_pipeline(pipeline_config, f"active_{item_id}_exit", priority)
+
+
+def get_exit_action_name(item_id):
+    """Подпись для show_executing при выходе (label текущего элемента exit_pipeline)."""
+    conf = cfg.get_config()
+    item = _find_item(conf.get("active_menu", []), item_id)
+    if not item:
+        return "Exit"
+    pipeline = item.get("exit_pipeline", [])
+    if not pipeline:
+        return "Exit"
+    pos = 0
+    if item.get("exit_loop", False):
+        positions = cfg.get_state().get("trigger_positions", {})
+        pos = positions.get(f"active_{item_id}_exit", 0) % len(pipeline)
+    entry = pipeline[pos]
+    if isinstance(entry, dict):
+        return entry.get("label") or entry.get("scenario", "Exit")
+    return "Exit"
 
 
 def is_busy():

@@ -145,9 +145,42 @@ One click executes the **entire** pipeline of scenarios sequentially at once. Th
   {
     "id": "docker_service",
     "label": "Docker App",
+    "icon": ["0000000000000000000000000000", ..., "0000000000000000000000000000"],
     "pipeline": [ ... ],
     "loop": true
   },
+  {
+    "id": "servers_folder",
+    "label": "Servers",
+    "submenu": [
+      {
+        "id": "web_server",
+        "label": "Web Server",
+        "pipeline": [ ... ],
+        "loop": false
+      }
+    ]
+  }
+]
+```
+
+**Menu Item Fields** (all at root level `active_menu[]`):
+
+| Field | Type | Applies To | Notes |
+|-------|------|-----------|-------|
+| `id` | string | All | Unique identifier (required) |
+| `label` | string | All | Display label on OLED (max 21 chars) (required) |
+| `type` | string | Encoder Control | Must be `"encoder_control"` for Direct Control items |
+| `icon` | array | Root only | Optional 28×28 bitmap array, shown in geometric render mode root menu. See [Icon Support](../developers/architecture.md#icon-support-geometric-mode-only) |
+| `pipeline` | array | Action, Folder, Direct Control | Scenarios to execute (optional) |
+| `loop` | boolean | Action, Folder, Direct Control | Toggle vs. one-shot (default: `false`) |
+| `submenu` | array | Folder, Direct Control | Nested menu items (optional, cannot have both `submenu` and `type: encoder_control`) |
+| `output_mode` | string | Encoder Control | `"mouse"` or `"scenario"` |
+| `on_rotate_right` | array | Encoder Control (scenario mode) | Scenario names to run on clockwise rotation |
+| `on_rotate_left` | array | Encoder Control (scenario mode) | Scenario names to run on counter-clockwise rotation |
+| `on_click` | array | Encoder Control (scenario mode) | Scenario names to run on short click |
+| `exit_pipeline` | array | Folder, Direct Control | Optional scenarios to run on long press exit (same format as `pipeline`) |
+| `exit_loop` | boolean | Folder, Direct Control | Loop mode for `exit_pipeline` (default: `false`) |
   {
     "id": "servers_folder",
     "label": "Servers",
@@ -236,7 +269,10 @@ Normal menu items require entering a submenu and clicking a specific entry for e
 |---|---|---|---|
 | `type` | string | Yes | Must be `"encoder_control"` |
 | `output_mode` | string | Yes | `"mouse"` or `"scenario"` |
-| `pipeline` | array | No | Optional entry-action, executed once on click before the mode activates. Uses the standard pipeline mechanism (see [Pipeline System](#pipeline-system)) but is always treated as `loop: false` regardless of the `loop` value in config. |
+| `pipeline` | array | No | Optional entry-action, executed once on click before the mode activates. Uses the standard pipeline mechanism (see [Pipeline System](#pipeline-system)), honors its own `loop` value, runs with `PRIORITY_HIGH`. |
+| `loop` | boolean | No | Controls looping behavior for entry `pipeline` (default: `false`). |
+| `exit_pipeline` | array | No | Optional exit-action. Same format as `pipeline`. Executed on long press when leaving Direct Control mode. See [Exit Pipeline](#exit-pipeline). |
+| `exit_loop` | boolean | No | Controls looping for `exit_pipeline` (default: `false`). |
 | `on_rotate_right` | array of scenario names | Only if `output_mode: "scenario"` | Scenarios run on clockwise rotation |
 | `on_rotate_left` | array of scenario names | Only if `output_mode: "scenario"` | Scenarios run on counter-clockwise rotation |
 | `on_click` | array of scenario names | Only if `output_mode: "scenario"` | Scenarios run on short click |
@@ -301,6 +337,75 @@ trigger_bus.execute_pipeline(
 
 ---
 
+## Exit Pipeline
+
+Both **folder** and **encoder_control** menu items support optional **exit pipelines** (`exit_pipeline` / `exit_loop`) that execute on long press when leaving the folder or Direct Control mode. This allows setup/teardown patterns — for example, entering a folder could enable a mode, and exiting could restore the previous state.
+
+### Configuration
+
+```json
+{
+  "id": "monitoring_folder",
+  "label": "Monitor",
+  "submenu": [...],
+  "pipeline": [
+    {"scenario": "enable_monitor_mode", "label": "Enable"}
+  ],
+  "loop": false,
+  "exit_pipeline": [
+    {"scenario": "disable_monitor_mode", "label": "Disable"}
+  ],
+  "exit_loop": false
+}
+```
+
+```json
+{
+  "id": "browser_scroll",
+  "label": "Browser Scroll",
+  "type": "encoder_control",
+  "output_mode": "mouse",
+  "exit_pipeline": [
+    {"scenario": "send_escape", "label": "Escape"}
+  ],
+  "exit_loop": false
+}
+```
+
+### Execution Order
+
+1. **Menu state is updated first** — For folders, `menu_stack.pop()` restores the parent menu and makes the folder item current again. For Direct Control, `encoder_control_item = None` clears the mode.
+2. **Exit pipeline fires** — `trigger_bus.fire_exit(item_id, priority=PRIORITY_HIGH)` is called. The exit_pipeline is read from the item that was just made current by the state change.
+3. **Display refresh** — `refresh_menu()` redraws the screen.
+
+**Navigation always completes regardless of exit pipeline result.** Even if the pipeline is dropped due to busy flag (another scenario is already executing), the menu state change and display refresh still happen — the user cannot be trapped in a folder or mode by a pipeline conflict.
+
+### Priority and Busy Flag
+
+- **Priority**: Exit pipelines run with `PRIORITY_HIGH`, which bypasses the standard cooldown timer (same as Direct Control entry/rotate/click events). This ensures the exit action can fire immediately on long press without being blocked by the cooldown from a previous action.
+- **Busy flag**: Still enforced. If a scenario is already executing when long press is detected, the exit pipeline is silently dropped (not queued), but navigation proceeds anyway.
+
+### Loop Position Storage
+
+When `exit_loop: true`, the current position in the exit pipeline is stored separately in `state.json`:
+
+```json
+{
+  "trigger_positions": {
+    "active_monitoring_folder": 0,         // Entry pipeline position
+    "active_monitoring_folder_exit": 1     // Exit pipeline position (separate key)
+  }
+}
+```
+
+The position key is `active_<item_id>_exit` to avoid collision with the entry pipeline's position key (`active_<item_id>`).
+
+### Format
+
+Exit pipeline entries use the same `{"scenario": "...", "label": "..."}` format as entry pipelines. Empty or missing `exit_pipeline` field means no exit action is performed (navigation still happens).
+
+---
+
 ## Encoder Events
 
 ### Event Types
@@ -310,7 +415,7 @@ trigger_bus.execute_pipeline(
 | `EV_ROTATE_LEFT` | Counter-clockwise | Previous menu item |
 | `EV_ROTATE_RIGHT` | Clockwise | Next menu item |
 | `EV_PRESS` | Short click (<1s) | Execute/Enter |
-| `EV_LONG_PRESS` | Hold ≥1s | Back to parent |
+| `EV_LONG_PRESS` | Hold ≥1s | Back to parent (+ exit pipeline) |
 
 ### Event Processing
 
@@ -611,11 +716,16 @@ if _busy:
 
 **Functions**:
 ```python
-trigger_bus.fire_active(item_id)              # Façade for menu item triggers
-trigger_bus.execute_pipeline(config, id, pri) # Core unified pipeline engine
-trigger_bus.fire_scenario(name)               # Direct execution (used for auto-boot)
-trigger_bus.get_next_action_name(item_id)     # Preview next action (non-destructive)
+trigger_bus.fire_active(item_id, priority=PRIORITY_NORMAL)  # Façade for menu item triggers
+trigger_bus.fire_exit(item_id, priority=PRIORITY_HIGH)      # Fire exit pipeline (folders/encoder_control)
+trigger_bus.execute_pipeline(config, id, pri)               # Core unified pipeline engine
+trigger_bus.fire_scenario(name)                             # Direct execution (used for auto-boot)
+trigger_bus.get_next_action_name(item_id)                   # Preview next action (non-destructive)
+trigger_bus.get_exit_action_name(item_id)                   # Preview next exit action (non-destructive)
 ```
+
+**Parameters**:
+- `priority`: Optional parameter for `fire_active()`. Direct Control entry pipelines use `PRIORITY_HIGH` (bypasses cooldown). Folder/Action entry stays `PRIORITY_NORMAL`. Exit pipelines always use `PRIORITY_HIGH`.
 
 ### EncoderHandler Class
 

@@ -26,6 +26,12 @@ def _log_power_event(msg):
 _BTN_DEBOUNCE_MS   = 50
 _BTN_DOUBLE_WINDOW = 0.400   # секунды между нажатиями для double-click
 
+# Trackball activity tracking
+_last_activity = 0.0
+
+def get_last_activity():
+    return _last_activity
+
 
 class HallSensorInput:
     """Hall sensor input handler"""
@@ -179,6 +185,8 @@ class TrackballInput:
         dx = (right - left) * self.sensitivity
 
         if dx != 0 or dy != 0:
+            global _last_activity
+            _last_activity = now
             trigger_bus.execute_output(self.output_name, {"action": "move", "dx": dx, "dy": dy})
 
         self._process_button(now)

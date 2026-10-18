@@ -84,3 +84,7 @@ assets/VID_*
 
 # Private files
 private/
+
+# AI System Prompts (private)
+pico-commander-system-prompt.md
+*system-prompt*.md

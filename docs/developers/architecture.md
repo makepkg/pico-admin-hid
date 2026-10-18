@@ -180,6 +180,50 @@ while True:
 - `config.json` — Static configuration (menu structure, scenarios, hardware pins, inputs, outputs)
 - `state.json` — Runtime state (menu cursor position, sequence/pipeline indices)
 
+**Active Menu Schema**:
+
+Menu items support different types with corresponding fields:
+
+**Action items**:
+```json
+{
+  "id": "item_id",
+  "label": "Display Label",
+  "pipeline": [{"scenario": "...", "label": "..."}],
+  "loop": true
+}
+```
+
+**Folder items**:
+```json
+{
+  "id": "folder_id",
+  "label": "Folder Name",
+  "submenu": [...],
+  "pipeline": [...],           // Optional entry action
+  "loop": false,               // Optional
+  "exit_pipeline": [...],      // Optional exit action (long press)
+  "exit_loop": false           // Optional
+}
+```
+
+**Encoder Control (Direct Control) items**:
+```json
+{
+  "id": "control_id",
+  "label": "Control Label",
+  "type": "encoder_control",
+  "output_mode": "mouse",      // or "scenario"
+  "pipeline": [...],           // Optional entry action
+  "loop": false,               // Optional
+  "exit_pipeline": [...],      // Optional exit action (long press)
+  "exit_loop": false,          // Optional
+  "on_rotate_right": ["scenario_name"],  // Only if output_mode: "scenario"
+  "on_rotate_left": ["scenario_name"],
+  "on_click": ["scenario_name"]
+}
+```
+
 **API**:
 ```python
 config.load()                # Load config.json and state.json
@@ -198,12 +242,13 @@ config.save_state()          # Persist state.json to disk
 - **Priority System** — Emergency triggers bypass normal rules.
 - **Cooldown Protection** — Prevents accidental double-execution.
 - **Busy Flag** — Rejects triggers during scenario execution.
+- **Exit Pipelines** — `fire_exit()` handles teardown actions for folders and Direct Control mode.
 
 **Priority Levels**:
 ```python
 PRIORITY_LOW    = 0  # Reserved for future use
-PRIORITY_NORMAL = 1  # Menu actions, button
-PRIORITY_HIGH   = 2  # Hall sensors (emergency) - bypasses cooldown
+PRIORITY_NORMAL = 1  # Menu actions (folder/action entry), button
+PRIORITY_HIGH   = 2  # Hall sensors (emergency), Direct Control (entry/exit/rotate/click), folder/Direct Control exit pipelines - bypasses cooldown
 ```
 
 ### 4. Input Manager (`inputs_manager.py`)
@@ -248,11 +293,30 @@ PRIORITY_HIGH   = 2  # Hall sensors (emergency) - bypasses cooldown
 
 **Public API**:
 - `set_render_mode(mode)` — Set "text" or "geometric" mode.
+- `set_menu_items(items)` — Store menu item list for icon support (called from `code.py` before `set_menu_state()` in all three refresh points: `refresh_menu()`, rotate left/right handlers).
 - `set_menu_state(cursor, total, depth)` — Update menu state before render (called by `code.py`).
 - `draw_menu(item_label, action_name)` — Render current menu item.
 - `animate_swipe(old_label, new_label, direction)` — Transition animation.
 - `is_geometric()` — Check if geometric mode is active.
 - `bump(direction)` — Edge bounce animation for geometric mode (160ms, 6px push with 2px wall).
+
+**Icon Support (Geometric Mode Only)**:
+
+Icons are 28×28 pixel bitmaps shown in the root menu when `device.display_mode: "geometric"`. The `icon` field is optional and present only in root menu items.
+
+- **Format**: 28-element array, each element is a 28-character string of `"0"` and `"1"` (or integer 0/1 from `config.json`), representing pixels row by row.
+- **Decoding** (`_decode_icon(item_id, icon_data)`): Validates dimensions and characters, converts each row to a 28-bit integer mask (bit position = column). Returns `None` on validation error, which triggers console warning and shape fallback.
+- **Scaling** (`_scale_icon_nn(masks_28, target_size)`): Nearest-neighbor resize from 28×28 to target size. Used for rendering the 16px unselected slot.
+- **Rendering** (`_draw_icon(item, cx, cy, size, filled, dx)`):
+  - If `filled == True` and `size >= 12px`: Draws 1px white frame around the slot, then icon inside with size reduced by 4px.
+  - If `filled == False` or `size < 12px`: Draws icon without frame at full size.
+  - Returns `True` on success, `False` if icon invalid/missing (triggering shape fallback).
+- **Slot Rendering** (`_draw_slot(idx, shape_kind, cx, cy, size, filled, dx)`): Unified entry point that attempts to draw the icon for menu item at absolute index `idx`, falling back to shape if icon unavailable or fails. Used by `_geo_row()` (static + page-slide animations) and `_animate_geo()` (growth animation).
+- **Caching**:
+  - `_icon_data`: Maps item ID → decoded masks (28×28 version), populated on first use.
+  - `_icon_scaled`: Maps `(item_id, scaled_size)` → scaled masks, populated on first use.
+  - Keys are item IDs which must be globally unique across all menu items.
+- **Error Handling**: Any decode/render exception is caught locally in `_draw_slot()` without calling `_geo_fail()`; the item renders as its fallback shape and a console warning is logged once per item ID.
 
 **Geometric Render Mode**:
 - Active only for root menu (`depth == 0`).
@@ -264,10 +328,12 @@ PRIORITY_HIGH   = 2  # Hall sensors (emergency) - bypasses cooldown
 
 **Data Flow**:
 ```
-code.py (encoder event) 
+code.py (encoder event)
+  → display.set_menu_items(current_menu_list)     # Before state update
   → display.set_menu_state(cursor, total, depth)
   → display.animate_swipe() or display.draw_menu()
   → _geo_active() checks mode & depth
+  → _geo_row() / _animate_geo() → _draw_slot()    # Icon or shape per slot
   → geometric render OR text render
 ```
 
@@ -351,7 +417,10 @@ for step in scenario_steps:
 - `init()` — Initializes `OutputsManager`.
 - `execute_pipeline(pipeline_config, trigger_id, priority)` — Core execution logic.
 - `fire(trigger_name, priority)` — Passive trigger facade.
-- `fire_active(item_id)` — Active trigger facade.
+- `fire_active(item_id, priority=PRIORITY_NORMAL)` — Active trigger facade (entry pipelines).
+- `fire_exit(item_id, priority=PRIORITY_HIGH)` — Exit pipeline facade (folders/Direct Control).
+- `get_next_action_name(item_id)` — Returns display label for next action in entry pipeline.
+- `get_exit_action_name(item_id)` — Returns display label for next action in exit pipeline.
 - `_outputs_manager` — Instance of `OutputsManager` for routing steps.
 
 ### `inputs_manager.py` — Input Manager
@@ -409,9 +478,15 @@ See [Output System guide](outputs.md) for the full walkthrough.
 
 ## Known Limitations
 
+- **Geometric Icons Limitation**: Icons are only shown in geometric render mode (`device.display_mode: "geometric"`) and only for root menu items (`depth == 0`). Submenus, text mode, Direct Control display, and execution screens ignore the `icon` field entirely.
+- **Icon Rendering Simplicity**: Icons use nearest-neighbor scaling (no anti-aliasing). Thin lines or fine details may break up or disappear at smaller sizes (16px unselected slots). No separate pre-made 16px versions are stored; scaling is computed on-demand.
+- **No Icon Validation at Parse Time**: `config.py` does not validate icon arrays during load. Invalid icons (wrong dimensions, non-0/1 characters) are detected during the first render attempt and logged to console; the slot falls back to shape rendering without affecting display stability.
+- **No Image Import**: Icons must be manually written as 28×28 bitmap arrays (0/1 strings). No image-to-icon conversion tool is provided.
 - **Auto-Boot GPIO Limit**: The `auto_boot` feature supports only one GPIO output simultaneously. It picks the first output found with `auto_boot.enabled: true` and ignores the rest.
 - **GPIO Set Asymmetry**: `gpio_set` in `output_gpio.py` intentionally works with the literal electrical level (`"value": "high"/"low"` directly on the pin), bypassing the `active_high` configuration. This is for raw/low-level pin control. Conversely, `gpio_pulse` and `gpio_hold` respect the `active_high` flag.
 - **Config Studio Limitations**: The web UI (Config Studio / `editor.html`) currently does not allow assembling a pipeline with `loop: false` and multiple scenarios via the interface. It must be done through Raw JSON or manual editing of `config.json`, even though the pipeline engine fully supports it.
+- **Direct Control Display Feedback**: In `output_mode: "scenario"`, the `show_executing()` text does not auto-clear back to the mode's background view after the pipeline finishes — it holds until the next event. Cosmetic only.
+- **Exit Pipeline Busy Behavior**: When an exit pipeline fires on long press (folder or Direct Control), if the trigger bus is busy (another scenario is executing), the exit pipeline is silently dropped (not queued). Navigation (leaving the folder/mode) always proceeds regardless — the user cannot be trapped by a pipeline conflict.
 
 ---
 

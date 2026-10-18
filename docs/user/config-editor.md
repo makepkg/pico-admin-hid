@@ -95,7 +95,30 @@ Click any menu item to open the inspector on the right:
 | **Display Label** | Text shown on OLED display (max 21 chars) | Yes |
 | **Item Type** | Radio toggle: Action, Folder, or Direct Control | Yes |
 
-### Building Pipelines
+### Icon Editor
+
+The **Icon** section appears in the Inspector for all menu item types (Action, Folder, Direct Control):
+
+- **Visibility**: Icon block is visible only when editing a root menu item. If you're editing an item inside a folder, the icon section is hidden with an explanatory message: *"Icons are shown only in the root menu in geometric render mode."*
+- **Grid Editor**: A 224×224 pixel interactive grid (28×28 logical pixels). Click to toggle pixels white/black. Crosshair cursor indicates paint mode.
+- **Live Preview**: Two canvases below the grid showing how the icon appears at:
+  - **28×28** (selected slot in geometric mode)
+  - **16×16** (unselected slot in geometric mode)
+- **Text Input**: A textarea containing 28 lines of 28 characters (`0`/`1`). Paste bitmap text directly or edit programmatically.
+- **Buttons**: 
+  - **Copy to clipboard**: Copies the bitmap text for sharing or backup.
+  - **Clear**: Resets the entire icon to all black (all `0`).
+- **Hint**: *"Shown only in the root menu in Geometric render mode."* — reminder that icons don't appear in text mode or submenus.
+
+**In Text Render Mode**:
+- If `device.display_mode: "text"`, a subtle message appears above the icon grid: *"This icon is not used in Text render mode. Switch to Geometric mode to see it on the display."*
+
+**Validation**:
+- Config Studio validates during save: 28 rows, 28 characters per row, characters are 0 or 1.
+- Invalid icons generate a validation warning in the Config Validation Panel (e.g., `Menu item "Docker": icon invalid (height 27 != 28)`).
+- Items inside folders show an additional warning: *"Menu item "Actions/Refresh": icon ignored (icons are shown only in the root menu)"* — this is by design and does not prevent saving.
+
+---
 
 Both Action items (in the Inspector) and Passive triggers (in the left sidebar) use the **Pipeline** builder to define what scenarios execute when triggered.
 
@@ -112,6 +135,8 @@ Every pipeline has a **"Loop mode"** checkbox with a tooltip:
 3. Provide a Display Label (shown on the OLED screen as the "Next Action" hint).
 4. **Constraint**: If Loop mode is OFF and you already have one scenario in the list, the "+ Add" button is **disabled** to prevent UI complexity. (To build multi-scenario loop:false chains, use the Raw JSON tab).
 
+**Note**: In Loop mode (ON), the editor UI limits pipelines to a maximum of 2 scenarios for simplicity. The firmware does not enforce this restriction — you can add more scenarios via the Raw JSON tab if needed.
+
 ### Organizing with Drag & Drop
 
 - **Reorder items**: Drag by the title area to change order.
@@ -122,17 +147,36 @@ Every pipeline has a **"Loop mode"** checkbox with a tooltip:
 
 If an item is set to "Folder", the Inspector shows an **"Add inside this folder"** block with "+ Action", "+ Folder", and "+ Direct Control" buttons.
 
+**On Exit Block for Folders** (optional):
+- Below the folder contents section, you'll see an "On exit (long press)" checkbox.
+- When checked, it reveals the exit pipeline builder with Loop mode checkbox.
+- This pipeline executes when you hold the encoder button (long press) to leave the folder and return to the parent menu.
+- If the list is not empty, the block is automatically visible on item load. Unchecking the checkbox when scenarios are present asks for confirmation.
+
 If an item has both a pipeline and sub-items, it acts as a **Hybrid Item**: clicking it will execute the pipeline and *then* open the folder.
 
 ### Direct Control Items
 
 Set an item's type to "Direct Control" to turn it into an `encoder_control` item — a mode where rotating or clicking the physical encoder directly produces an effect, instead of navigating the menu.
 
+**Entry Pipeline** (optional):
+- Above the Output Mode dropdown, you'll see a collapsible "Pipeline" section with Loop mode checkbox and the standard pipeline builder.
+- This entry pipeline executes once when you click the item to enter Direct Control mode, before the mode activates.
+- Loop mode works as usual (toggle vs. one-shot).
+
 **Output Mode** (dropdown in the Inspector):
 - **Mouse** — fixed behavior: rotate = scroll, click = right-click. No further settings.
 - **Scenario** — reveals three scenario lists: **On Rotate Right**, **On Rotate Left**, **On Click**. Each works like a small pipeline builder (same "+ Add" / drag-to-reorder / delete pattern as elsewhere in the editor), but with no Loop mode checkbox and no per-entry label — these always run in sequence, once, on their triggering event.
 
-A Direct Control item has no "Add inside this folder" block and no `submenu` — it cannot contain other items. Converting an existing Folder with contents into Direct Control (via the Item Type radio) asks for confirmation, the same as converting Folder → Action.
+**On Exit Block** (optional):
+- Below the Output Mode section, you'll see an "On exit (long press)" checkbox.
+- When checked, it reveals the exit pipeline builder with Loop mode checkbox.
+- This pipeline executes when you hold the encoder button (long press) to leave Direct Control mode and return to the menu.
+- If the list is not empty, the block is automatically visible on item load. Unchecking the checkbox when scenarios are present asks for confirmation.
+- Loop mode follows the same behavior: ON = cycles through scenarios on each exit, OFF = runs all at once.
+
+**Constraints**:
+- A Direct Control item has no "Add inside this folder" block and no `submenu` — it cannot contain other items. Converting an existing Folder with contents into Direct Control (via the Item Type radio) asks for confirmation, the same as converting Folder → Action.
 
 ---
 
@@ -229,6 +273,11 @@ The editor performs automatic validation when saving or switching tabs. Look for
 | `Empty scenario name` | Provide a name for the scenario in the Scenarios tab. |
 | `Duplicate scenario name: [name]` | Rename one of the scenarios. |
 | `Pipeline references missing scenario: [name]` | Ensure the scenario selected in the pipeline actually exists. |
+| `Menu item "...": Pipeline references missing scenario "..."` | The entry pipeline references a scenario that doesn't exist. Create the scenario or remove the reference. |
+| `Menu item "...": Exit pipeline references missing scenario "..."` | The exit pipeline references a scenario that doesn't exist. Create the scenario or remove the reference. |
+| `Menu item "...": On Rotate Right references missing scenario "..."` | A Direct Control item's rotate-right handler references a missing scenario. |
+| `Menu item "...": On Rotate Left references missing scenario "..."` | A Direct Control item's rotate-left handler references a missing scenario. |
+| `Menu item "...": On Click references missing scenario "..."` | A Direct Control item's click handler references a missing scenario. |
 | `Empty text to type` | Add text to the Type step. |
 | `Empty key combination` | Add a valid combo (e.g., `ctrl+c`) to the KeyPress step. |
 | `Invalid wait time` | Ensure Wait MS is a positive number. |
@@ -301,5 +350,5 @@ For issues, feature requests, or questions:
 
 ---
 
-**Last Updated**: 2026-10-06  
-**Compatible with Architecture**: Unified Pipeline, Inputs, and Outputs Engine, Encoder Control Mode
+**Last Updated**: 2026-10-18  
+**Compatible with Architecture**: Unified Pipeline, Inputs, and Outputs Engine, Encoder Control Mode, Icon Support (Geometric Mode)

@@ -109,6 +109,12 @@ class DisplayManager:
             self._geo_target_depth = 0
             self._geo_last_bump = 0.0
 
+            # ── Поддержка иконок ────────────────────────────────────────────
+            self._menu_items = []
+            self._icon_data = {}      # key = id, value = список из 28 int-масок или None
+            self._icon_scaled = {}    # key = (id, size), value = список из size int-масок
+            self._icon_invalid = set()  # id пунктов с невалидными иконками (для лога)
+
             print("[display] init OK  SDA=GP", sda_num, " SCL=GP", scl_num)
         except Exception:
             if i2c is not None:
@@ -134,6 +140,10 @@ class DisplayManager:
         self._geo_target_cursor = cursor
         self._geo_target_total = total
         self._geo_target_depth = depth
+
+    def set_menu_items(self, items):
+        """Сохранить список пунктов меню для geometric-рендера с иконками."""
+        self._menu_items = items if items else []
 
     def _geo_active(self):
         """Проверка активности геометрического режима."""
@@ -256,6 +266,184 @@ class DisplayManager:
             self._fill_shape(kind, cx, cy, size, 1, dx)
             self._fill_shape(kind, cx, cy, size - 4, 0, dx)
 
+    def _draw_slot(self, idx, shape_kind, cx, cy, size, filled, dx):
+        """Нарисовать слот: иконку (если есть) или фигуру.
+        
+        idx: абсолютный индекс пункта меню
+        shape_kind: тип фигуры (для fallback)
+        cx, cy: центр слота
+        size: размер
+        filled: True для выбранного слота
+        dx: горизонтальный сдвиг для анимации
+        """
+        item = None
+        if 0 <= idx < len(self._menu_items):
+            item = self._menu_items[idx]
+        
+        # Попытка нарисовать иконку
+        if item and item.get("icon"):
+            try:
+                icon_drawn = self._draw_icon(item, cx, cy, size, filled, dx)
+                if icon_drawn:
+                    return  # иконка успешно отрисована
+            except Exception:
+                pass  # fallback на фигуру, без _geo_fail()
+        
+        # Fallback на фигуру
+        self._draw_shape(shape_kind, cx, cy, size, filled, dx)
+
+    # ── Icon support ───────────────────────────────────────────────────────
+
+    def _decode_icon(self, item_id, icon_data):
+        """Декодировать иконку из config.json в список int-масок (28 строк).
+        
+        Возвращает список из 28 int или None при ошибке.
+        """
+        if not isinstance(icon_data, list):
+            if item_id not in self._icon_invalid:
+                print(f"[display] icon invalid for '{item_id}': not a list")
+                self._icon_invalid.add(item_id)
+            return None
+        
+        if len(icon_data) != 28:
+            if item_id not in self._icon_invalid:
+                print(f"[display] icon invalid for '{item_id}': height {len(icon_data)} != 28")
+                self._icon_invalid.add(item_id)
+            return None
+        
+        masks = []
+        for row_idx, row in enumerate(icon_data):
+            if not isinstance(row, list) or len(row) != 28:
+                if item_id not in self._icon_invalid:
+                    print(f"[display] icon invalid for '{item_id}': row {row_idx} length != 28")
+                    self._icon_invalid.add(item_id)
+                return None
+            
+            mask = 0
+            for col_idx, pixel in enumerate(row):
+                if pixel not in (0, 1, "0", "1"):
+                    if item_id not in self._icon_invalid:
+                        print(f"[display] icon invalid for '{item_id}': row {row_idx} col {col_idx} not 0/1")
+                        self._icon_invalid.add(item_id)
+                    return None
+                if pixel == 1 or pixel == "1":
+                    mask |= (1 << col_idx)
+            masks.append(mask)
+        
+        return masks
+
+    def _scale_icon_nn(self, masks_28, target_size):
+        """Масштабировать иконку 28×28 → target_size nearest-neighbor.
+        
+        masks_28: список из 28 int-масок.
+        Возвращает список из target_size int-масок.
+        """
+        if target_size == 28:
+            return masks_28
+        
+        scaled = []
+        for y in range(target_size):
+            src_y = (y * 28) // target_size
+            src_mask = masks_28[src_y]
+            
+            new_mask = 0
+            for x in range(target_size):
+                src_x = (x * 28) // target_size
+                if src_mask & (1 << src_x):
+                    new_mask |= (1 << x)
+            scaled.append(new_mask)
+        
+        return scaled
+
+    def _draw_icon(self, item, cx, cy, size, filled, dx):
+        """Нарисовать иконку пункта меню в geometric-режиме.
+
+        item: dict пункта меню с полем "icon"
+        cx, cy: центр слота
+        size: текущий размер слота (GEO_REST..GEO_SEL или промежуточный)
+        filled: True — выбранный слот; если size>=12 рисуется рамка + уменьшенная
+                иконка внутри; если size<12 — иконка без рамки (как filled=False)
+        dx: горизонтальный сдвиг для анимации
+        """
+        try:
+            item_id = item.get("id", "?")
+            icon_ref = item.get("icon")
+
+            if not icon_ref:
+                return False  # нет иконки, fallback на фигуру
+
+            # Декодирование иконки (lazy, с кэшем)
+            if item_id not in self._icon_data:
+                self._icon_data[item_id] = self._decode_icon(item_id, icon_ref)
+
+            masks_28 = self._icon_data[item_id]
+            if masks_28 is None:
+                return False  # невалидная иконка
+
+            # Рамку рисуем только при filled=True и достаточном size
+            draw_frame = filled and size >= 12
+            # scaled_size — фактический размер, в который масштабируем иконку
+            scaled_size = (size - 4) if draw_frame else size
+
+            # Масштабирование (с кэшем; ключ = (item_id, scaled_size))
+            cache_key = (item_id, scaled_size)
+            if cache_key not in self._icon_scaled:
+                self._icon_scaled[cache_key] = self._scale_icon_nn(masks_28, scaled_size)
+
+            masks = self._icon_scaled[cache_key]
+
+            half = size // 2
+            cx_shifted = cx + dx
+
+            # ── Рамка ───────────────────────────────────────────────────────
+            if draw_frame:
+                # Контур квадрата size×size с центром (cx_shifted, cy).
+                # Координаты крайних пикселей (включительно):
+                x0 = cx_shifted - half
+                x1 = cx_shifted - half + size - 1
+                y0 = cy - half
+                y1 = cy - half + size - 1
+
+                # Горизонтальные стороны (верх/низ), угловые пиксели пропускаем
+                for x in range(x0 + 1, x1):
+                    if 0 <= x < _W:
+                        if 0 <= y0 < _H:
+                            self._geo_bitmap[x, y0] = 1
+                        if 0 <= y1 < _H:
+                            self._geo_bitmap[x, y1] = 1
+
+                # Вертикальные стороны (лево/право), угловые пиксели пропускаем
+                for y in range(y0 + 1, y1):
+                    if 0 <= y < _H:
+                        if 0 <= x0 < _W:
+                            self._geo_bitmap[x0, y] = 1
+                        if 0 <= x1 < _W:
+                            self._geo_bitmap[x1, y] = 1
+
+            # ── Иконка ──────────────────────────────────────────────────────
+            # Центр иконки = центр слота; при рамке размер уменьшен на 4px,
+            # что даёт зазор 1px между рамкой и иконкой с каждой стороны
+            # (рамка 1px + gap 1px = 2px с каждой стороны → inner = size - 4).
+            inner_half = scaled_size // 2
+
+            for dy_i in range(scaled_size):
+                y_abs = cy - inner_half + dy_i
+                if not (0 <= y_abs < _H):
+                    continue
+                mask = masks[dy_i]
+                for dxx in range(scaled_size):
+                    if mask & (1 << dxx):
+                        x_abs = cx_shifted - inner_half + dxx
+                        if 0 <= x_abs < _W:
+                            self._geo_bitmap[x_abs, y_abs] = 1
+
+            return True  # иконка отрисована успешно
+
+        except Exception:
+            return False  # fallback на фигуру
+
+    # ── Geometric render: row ──────────────────────────────────────────────
+
     def _geo_row(self, page, sel_index, sel_size, other_size, dx):
         """Нарисовать ряд слотов для страницы."""
         start_idx = page * GEO_SLOTS
@@ -283,7 +471,10 @@ class DisplayManager:
             size = sel_size if i == sel_index else other_size
             filled = (i == sel_index)
             half = size // 2
-            self._draw_shape(shape_kind, x + half, y, size, filled, dx)
+            
+            # Единый helper для иконки или фигуры
+            self._draw_slot(i, shape_kind, x + half, y, size, filled, dx)
+            
             x += size + GEO_GAP
 
     # ── Geometric render: static and animation ─────────────────────────────
@@ -418,7 +609,7 @@ class DisplayManager:
                             filled = False
                         
                         half = size // 2
-                        self._draw_shape(shape_kind, x + half, y, size, filled, 0)
+                        self._draw_slot(idx, shape_kind, x + half, y, size, filled, 0)
                         x += size + GEO_GAP
                     
                     self._disp.root_group = self._geo_group

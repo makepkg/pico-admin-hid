@@ -1,12 +1,37 @@
 # Changelog
-
 All notable changes to Pico Commander will be documented in this file.
-
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project uses Semantic Versioning-like numbering.
-
 ---
-
+## [2.4.0]
+### Added
+- **Exit pipeline** (`exit_pipeline` / `exit_loop`) for `folder` and `encoder_control` menu items. It runs on long press when leaving the folder or Direct Control mode. Same format and semantics as `pipeline`/`loop`. Empty or missing field means nothing happens.
+  - `trigger_bus.fire_exit(item_id, priority=PRIORITY_HIGH)` and `trigger_bus.get_exit_action_name(item_id)`.
+  - `loop: true` position for exit is stored separately in `state.json` under `active_<id>_exit`.
+  - Folder: pipeline fires after `menu_stack.pop()`. Navigation never depends on the pipeline result (busy/cooldown cannot trap the user in a folder).
+  - Direct Control: pipeline fires after `encoder_control_item` is cleared, then `refresh_menu()`.
+  - `exit_loop: true` is implemented but not hardware-tested yet (only `exit_loop: false` was verified on device).
+- **Icon support for root menu items** (geometric render mode only):
+  - New `icon` field for `active_menu` items (28×28 pixel bitmap format: 28 rows of 28 bits as 0/1 characters).
+  - Config Studio (`editor.html`) includes a visual icon editor with pixel grid, text input, and 28px/16px live preview.
+  - Icons shown in root menu when `device.display_mode: "geometric"`; submenus and text mode ignore them.
+  - Selected slot: icon with 1px frame; unselected: 16px scaled version without frame.
+  - Invalid icons fall back to shape rendering with console warning.
+### Changed
+- Direct Control: the first encoder rotation after sleep/screensaver is processed immediately (scroll or scenario runs while the display wakes). Click and long press still only wake the display. Regular menu behavior is unchanged.
+- **Geometric render pipeline**: `_draw_slot()` helper now renders all animation frames (growth, slide, bump) with icon support, previously icons appeared only in static frames.
+### Fixed
+- Trackball activity now resets the idle timer and wakes the display. Previously the screensaver started while the trackball was in use, and its animation frames blocked the main loop, causing trackball lag.
+### Known
+- `exit_loop: true` is implemented but not hardware-tested yet (only `exit_loop: false` was verified on device).
+- Trackball button clicks do not count as activity (only movement does).
+- Regular menu: the first encoder event after sleep/screensaver only wakes the display (by design).
+- While the screensaver animation runs (no activity), main-loop frames still share time with input polling.
+### Compatibility
+- Existing configs without `icon` field behave identically to version 2.3.2 (shapes rendered).
+- Icon field is optional; adding/removing it does not affect other menu item properties or animations.
+- Exit pipeline is optional; empty or missing field means nothing happens on exit.
+---
 ## [2.3.0]
 
 ### Added

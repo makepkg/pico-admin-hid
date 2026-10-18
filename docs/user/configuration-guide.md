@@ -409,6 +409,52 @@ Defines hierarchical menu structure for encoder navigation.
 ```
 Clicking this item does not enter a submenu or fire a pipeline in the usual sense — it puts the encoder into a direct-control mode until a long press exits it. `output_mode` is either `"mouse"` (fixed scroll + right-click, no further configuration) or `"scenario"` (the three `on_rotate_*`/`on_click` fields, each a plain array of scenario names, run on the respective event with no looping). See [Encoder Control Mode](../developers/active-triggers.md#encoder-control-mode) for the full behavior.
 
+### Icon Field
+
+The `icon` field is an optional 28×28 pixel bitmap for root menu items in geometric render mode:
+
+```json
+{
+  "id": "my_action",
+  "label": "Docker",
+  "icon": [
+    "0000000000000000000000000000",
+    "0000011111111100000000000000",
+    "0000100000000010000000000000",
+    "0001000000000001000000000000",
+    ...28 rows total...
+    "0000000000000000000000000000"
+  ],
+  "pipeline": ["scenario_docker_start"],
+  "loop": false
+}
+```
+
+**Format**:
+- 28 rows, each containing exactly 28 characters (`"0"` or `"1"`)
+- `"1"` = white pixel, `"0"` = black pixel
+- Example: a 4×4 white square in the center of the icon would look like:
+  ```
+  0000000000001111000000000000
+  0000000000001111000000000000
+  0000000000001111000000000000
+  0000000000001111000000000000
+  ```
+
+**Supported**:
+- Any menu item type (Action, Folder, Encoder Control) can have an icon.
+- Icons are shown **only in the root menu** when `device.display_mode: "geometric"`.
+- Submenus and text mode completely ignore the `icon` field.
+
+**Rendering**:
+- **Selected slot** (28px, filled): Icon is drawn with a 1px white frame inside the slot boundary.
+- **Unselected slot** (16px, outline): Icon is scaled down to 16×16 using nearest-neighbor and drawn without frame.
+
+**Error Handling**:
+- Invalid icon (wrong dimensions, non-array, invalid characters) triggers a console warning per item and falls back to shape rendering.
+- No validation exists in `config.py` — the device logs validation results during startup and display phase.
+- Errors do not prevent the device from booting or navigating; the UI remains fully functional.
+
 ---
 
 ## Scenarios Section

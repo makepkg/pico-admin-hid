@@ -28,7 +28,7 @@ To explain each entity in plain language:
 
 It's important to understand that a pipeline is not a separate, global "thing" or a dedicated section in the config. It is a **field** that appears in two different places in `config.json`, but it always has the exact same shape: `{"pipeline": [...], "loop": bool}`.
 
-1. **`active_menu[].pipeline`** — tied to a menu item. It triggers only on an explicit encoder click by the user.
+1. **`active_menu[].pipeline`** — tied to a menu item. It triggers only on an explicit encoder click by the user (entry action). Menu items of type `folder` or `encoder_control` can also have **`exit_pipeline`** / **`exit_loop`** — this triggers on long press when leaving the folder or Direct Control mode. The format is identical, just with the `exit_` prefix.
 2. **`passive.<input_id>`** — tied to a hardware input (e.g., a Hall sensor, INA226 power monitor, or a button). It triggers automatically when the sensor detects an event.
 
 The execution mechanism for both is **exactly the same**. Under the hood, the same `execute_pipeline()` function handles both cases. The only difference is *what exactly* issues the command to start.
@@ -144,7 +144,13 @@ Here are a few ready-made patterns: when to use them and what to configure.
    * **Where:** In the `scenarios` block.
    * **Setup:** A single scenario containing steps with different `"output"` field values (like the `scenario_test_opto_pulse` broken down above).
 
-5. **Power-on automation (auto_boot)**
+5. **Setup/teardown pattern (folder or Direct Control with entry and exit pipelines)**
+   * **Where:** `active_menu` (folder or `encoder_control` item).
+   * **Setup:** Add `pipeline` (entry action, runs on click) and `exit_pipeline` (teardown action, runs on long press to leave).
+   * **Example use case:** Entering a monitoring folder enables a monitoring mode, exiting disables it. Or entering Direct Control sends a "setup" keystroke, exiting sends an "exit" or "escape" keystroke.
+   * **Important:** Exit pipelines always run with `PRIORITY_HIGH` (bypasses cooldown) but still respect the busy flag. Navigation (leaving the folder or mode) always happens, even if the exit pipeline is dropped due to a busy conflict.
+
+6. **Power-on automation (auto_boot)**
    * **Where:** In the `outputs` block.
    * **Setup:** This is a separate auto-boot mechanic that **does not use pipelines at all**. It is configured directly inside the configuration of a specific GPIO output. Look for details in `configuration-guide.md`.
 
