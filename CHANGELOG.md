@@ -3,6 +3,13 @@ All notable changes to Pico Commander will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project uses Semantic Versioning-like numbering.
 ---
+## [2.4.1]
+### Fixed
+- Config Studio: icon editor canvas click offset calculation - coordinates now use actual canvas size via getBoundingClientRect instead of hardcoded division by 8
+- Icon editor: added touch-action: none to prevent scrolling while drawing on touch screens
+- Icon editor: replaced canvas border with box-shadow for consistent rendering
+
+---
 ## [2.4.0]
 ### Added
 - **Exit pipeline** (`exit_pipeline` / `exit_loop`) for `folder` and `encoder_control` menu items. It runs on long press when leaving the folder or Direct Control mode. Same format and semantics as `pipeline`/`loop`. Empty or missing field means nothing happens.
@@ -22,6 +29,7 @@ and this project uses Semantic Versioning-like numbering.
 - **Geometric render pipeline**: `_draw_slot()` helper now renders all animation frames (growth, slide, bump) with icon support, previously icons appeared only in static frames.
 ### Fixed
 - Trackball activity now resets the idle timer and wakes the display. Previously the screensaver started while the trackball was in use, and its animation frames blocked the main loop, causing trackball lag.
+- Config Studio: редактор иконки (geometric mode) — исправлено смещение клеток при клике/тапе: координаты считаются через реальный размер canvas (getBoundingClientRect), а не через жёсткое деление на 8; добавлен touch-action: none (нет скролла при рисовании на тач-экране); рамка canvas заменена на box-shadow. Применено в editor.html и pico-host/static/index.html.
 ### Known
 - `exit_loop: true` is implemented but not hardware-tested yet (only `exit_loop: false` was verified on device).
 - Trackball button clicks do not count as activity (only movement does).

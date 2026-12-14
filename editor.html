@@ -1097,7 +1097,7 @@
                     <p id="icon-editor-hint" style="font-size: 0.78rem; color: var(--text-muted); margin: 0 0 8px 0;">Shown only in the root menu in Geometric render mode.</p>
                     <div style="display: flex; gap: 16px; flex-wrap: wrap;">
                         <div style="flex: 0 0 auto;">
-                            <canvas id="icon-canvas" width="224" height="224" style="border: 1px solid var(--border); cursor: crosshair; background: #000;"></canvas>
+                            <canvas id="icon-canvas" width="224" height="224" style="box-shadow: 0 0 0 1px var(--border); cursor: crosshair; background: #000; touch-action: none;"></canvas>
                             <div style="display: flex; gap: 8px; margin-top: 8px;">
                                 <button class="btn btn-sm" onclick="clearIcon()">Clear</button>
                                 <button class="btn btn-sm" onclick="invertIcon()">Invert</button>
@@ -3650,8 +3650,8 @@
 
         function onIconCanvasPointerDown(e) {
             const rect = iconEditorState.canvas.getBoundingClientRect();
-            const x = Math.floor((e.clientX - rect.left) / 8);
-            const y = Math.floor((e.clientY - rect.top) / 8);
+            const x = Math.floor((e.clientX - rect.left) * 28 / rect.width);
+            const y = Math.floor((e.clientY - rect.top) * 28 / rect.height);
             if (x < 0 || x >= 28 || y < 0 || y >= 28) return;
 
             iconEditorState.isDrawing = true;
@@ -3662,8 +3662,8 @@
         function onIconCanvasPointerMove(e) {
             if (!iconEditorState.isDrawing) return;
             const rect = iconEditorState.canvas.getBoundingClientRect();
-            const x = Math.floor((e.clientX - rect.left) / 8);
-            const y = Math.floor((e.clientY - rect.top) / 8);
+            const x = Math.floor((e.clientX - rect.left) * 28 / rect.width);
+            const y = Math.floor((e.clientY - rect.top) * 28 / rect.height);
             if (x < 0 || x >= 28 || y < 0 || y >= 28) return;
             setIconPixel(x, y, iconEditorState.drawMode);
         }
